@@ -14,6 +14,7 @@ export type CharacterSnapshot = {
 type StudioStore = CharacterSnapshot & {
   past: CharacterSnapshot[];
   future: CharacterSnapshot[];
+  previewBase: CharacterSnapshot | null;
   preview: (patch: Partial<CharacterSnapshot>) => void;
   commit: (patch: Partial<CharacterSnapshot>) => void;
   undo: () => CharacterSnapshot | null;
@@ -56,15 +57,26 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   ...DEFAULT_CHARACTER,
   past: [],
   future: [],
-  preview: (patch) => set(patch),
+  previewBase: null,
+  preview: (patch) =>
+    set((state) => ({
+      ...patch,
+      previewBase: state.previewBase ?? snapshot(state),
+    })),
   commit: (patch) => {
-    const current = snapshot(get());
+    const state = get();
+    const current = snapshot(state);
+    const base = state.previewBase ?? current;
     const next = { ...current, ...patch };
-    if (sameSnapshot(current, next)) return;
+    if (sameSnapshot(base, next)) {
+      set({ previewBase: null });
+      return;
+    }
     set((state) => ({
       ...next,
-      past: [...state.past, current],
+      past: [...state.past, base],
       future: [],
+      previewBase: null,
     }));
   },
   undo: () => {
@@ -76,6 +88,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       ...previous,
       past: state.past.slice(0, -1),
       future: [current, ...state.future],
+      previewBase: null,
     });
     return previous;
   },
@@ -88,6 +101,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       ...next,
       past: [...state.past, current],
       future: state.future.slice(1),
+      previewBase: null,
     });
     return next;
   },
@@ -98,7 +112,10 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         ...DEFAULT_CHARACTER,
         past: [...state.past, current],
         future: [],
+        previewBase: null,
       }));
+    } else {
+      set({ previewBase: null });
     }
     return DEFAULT_CHARACTER;
   },

@@ -79,7 +79,7 @@ type FigureLayer = {
   token: number;
 };
 
-function Crop({ src, size, className = "" }: { src: string; size: number; className?: string }) {
+function Crop({ src, size, className = "", filter = "none" }: { src: string; size: number; className?: string; filter?: string }) {
   const k = size / 360;
   return (
     <span
@@ -89,6 +89,7 @@ function Crop({ src, size, className = "" }: { src: string; size: number; classN
         backgroundImage: `url(${src})`,
         backgroundSize: `${1360 * k}px ${2048 * k}px`,
         backgroundPosition: `${-500 * k}px ${-46 * k}px`,
+        filter,
       }}
     />
   );
@@ -133,6 +134,7 @@ export function Studio() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [gradeWindow, setGradeWindow] = useState(0);
+  const [gradeWindowMoving, setGradeWindowMoving] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [toast, setToast] = useState("");
@@ -191,6 +193,16 @@ export function Studio() {
     }
   }, [editingName]);
 
+  useEffect(() => {
+    setRequestedLook(currentLook);
+  }, [currentLook]);
+
+  useEffect(() => {
+    if (!gradeWindowMoving) return;
+    const timeout = window.setTimeout(() => setGradeWindowMoving(false), 350);
+    return () => window.clearTimeout(timeout);
+  }, [gradeWindowMoving]);
+
   const sceneStyle: SceneStyle = {
     "--s": scale,
     "--bx": "0px",
@@ -201,16 +213,21 @@ export function Studio() {
   };
 
   const showLook = useCallback(async (index: number, shouldCommit = true) => {
-    if (index === currentLook && figureLayers.length === 1) return;
     const token = swapTokenRef.current + 1;
     swapTokenRef.current = token;
     setRequestedLook(index);
+    const latestLayer = figureLayers[figureLayers.length - 1];
+    if (index === currentLook && latestLayer?.index === index) {
+      if (figureLayers.length > 1) setFigureLayers([{ index, token: 0 }]);
+      return;
+    }
     const image = new Image();
     image.decoding = "async";
     image.src = LOOKS[index].stageSrc;
     try {
       await image.decode();
     } catch {
+      if (token === swapTokenRef.current) setRequestedLook(currentLook);
       return;
     }
     if (token !== swapTokenRef.current) return;
@@ -218,7 +235,7 @@ export function Studio() {
     setOpenGroup(null);
     setScanKey((key) => key + 1);
     setFigureLayers((layers) => [...layers, { index, token }]);
-  }, [commit, currentLook, figureLayers.length]);
+  }, [commit, currentLook, figureLayers]);
 
   const chooseLook = (index: number) => {
     void showLook(index);
@@ -437,7 +454,7 @@ export function Studio() {
           <div className={`panel-view ${activeTab === "STYLE" ? "active" : ""}`}>
             <div className="view-header">
               <h2>OUTFITS</h2>
-              <span>{LOOKS.length} looks</span>
+              <span>{visibleLooks.length} {visibleLooks.length === 1 ? "look" : "looks"}</span>
             </div>
             <div className="category-row">
               {categoryOptions.map(({ label, value, icon: Icon }) => (
@@ -445,6 +462,7 @@ export function Studio() {
                   className={activeCategory === value ? "active" : ""}
                   key={value}
                   type="button"
+                  aria-pressed={activeCategory === value}
                   onClick={() => setActiveCategory(value)}
                 >
                   <span className="category-icon"><Icon size={23} strokeWidth={1.6} /></span>
@@ -461,6 +479,7 @@ export function Studio() {
                     key={`${activeCategory}-${item.name}`}
                     style={{ "--stagger": `${Math.max(0, visibleLooks.indexOf(item)) * 45}ms` } as React.CSSProperties}
                     type="button"
+                    aria-pressed={requestedLook === index}
                     onClick={() => chooseLook(index)}
                     onDoubleClick={() =>
                       setFavorites((current) => {
@@ -531,7 +550,7 @@ export function Studio() {
 
         <section id="real" className="glass" aria-label="Realism control">
           <div className="control-title"><span>Realism</span><b>{realism}%</b></div>
-          <input type="range" min="0" max="100" value={realism} onChange={(event) => preview({ real: Number(event.target.value) })} onPointerUp={(event) => commit({ real: Number((event.target as HTMLInputElement).value) })} onKeyUp={(event) => commit({ real: Number((event.target as HTMLInputElement).value) })} style={{ "--p": `${realism}%` } as React.CSSProperties} aria-label="Realism" />
+          <input type="range" min="0" max="100" value={realism} onChange={(event) => preview({ real: Number(event.target.value) })} onPointerUp={(event) => commit({ real: Number((event.target as HTMLInputElement).value) })} onPointerCancel={(event) => commit({ real: Number((event.target as HTMLInputElement).value) })} onKeyUp={(event) => commit({ real: Number((event.target as HTMLInputElement).value) })} style={{ "--p": `${realism}%` } as React.CSSProperties} aria-label="Realism" />
           <div className="range-labels"><span>Stylized</span><span>Hyper Realistic</span></div>
         </section>
 
@@ -545,17 +564,17 @@ export function Studio() {
               {GRADES.map((item, index) => <button type="button" key={item.name} onClick={() => { commit({ grade: index }); setFilterOpen(false); }}>{item.name}</button>)}
             </div>
           </div>
-          <div className="filter-thumbs">
+          <div className={`filter-thumbs ${gradeWindowMoving ? "is-shifting" : ""}`}>
             {Array.from({ length: 5 }, (_, offset) => (gradeWindow + offset) % GRADES.length).map((index) => {
               const item = GRADES[index];
               return (
               <button className={`filter-thumb ${grade === index ? "active" : ""}`} type="button" key={item.name} onClick={() => commit({ grade: index })} aria-label={item.name}>
-                <Crop src={look.stageSrc} size={64} />
+                <Crop src={look.stageSrc} size={64} filter={item.modelFilter} />
                 <i style={{ background: item.tint }} />
               </button>
               );
             })}
-            <button className="filter-next" type="button" aria-label="Next filter" onClick={() => setGradeWindow((windowIndex) => (windowIndex + 1) % GRADES.length)}>›</button>
+            <button className="filter-next" type="button" aria-label="Next filter" onClick={() => { setGradeWindow((windowIndex) => (windowIndex + 1) % GRADES.length); setGradeWindowMoving(true); }}>›</button>
           </div>
         </section>
 
@@ -577,7 +596,7 @@ export function Studio() {
               <div id="figs">
                 {figureLayers.map((layer) => (
                   <div
-                    className={`fig ${layer.token === swapTokenRef.current && layer.token !== 0 ? "in" : ""}`}
+                    className={`fig ${layer.token === swapTokenRef.current && layer.token !== 0 ? "in" : ""} ${layer.token !== swapTokenRef.current && figureLayers.length > 1 ? "out" : ""}`}
                     key={layer.token}
                     onAnimationEnd={() => finishFigureSwap(layer.token, layer.index)}
                   >

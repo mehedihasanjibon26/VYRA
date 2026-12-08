@@ -133,7 +133,7 @@ button {
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  filter: var(--real);
+  filter: var(--grade) var(--real);
 }
 
 #scan {
@@ -979,6 +979,11 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+  transition: transform 0.35s ease;
+}
+
+.filter-thumbs.is-shifting {
+  transform: translateX(-14px);
 }
 
 .filter-thumb,
@@ -1132,6 +1137,12 @@ button {
   animation: wipe 1.05s cubic-bezier(0.7, 0, 0.25, 1) forwards;
 }
 
+.fig.out {
+  z-index: 1;
+  clip-path: inset(0 0 0 0);
+  animation: wipe-old 1.05s cubic-bezier(0.7, 0, 0.25, 1) forwards;
+}
+
 #scan.go {
   z-index: 5;
   background: linear-gradient(90deg, transparent, #fff 25%, #fff 75%, transparent);
@@ -1146,6 +1157,16 @@ button {
 
   to {
     clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes wipe-old {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+
+  to {
+    clip-path: inset(100% 0 0 0);
   }
 }
 
